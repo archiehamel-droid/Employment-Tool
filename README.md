@@ -577,6 +577,31 @@ fit. The Resume check shows the top ten under the skills summary, with the skill
 tools behind each, the skills to build, pay and growth. It runs on skills alone; interests
 and pay count in "Occupations that fit".
 
+**Opportunities optimizer.** `labor_jobs/opportunity.py` ranks occupations as opportunities
+by four criteria, each from 0 to 1 and each a percentile across all occupations:
+
+- **Demand**: projected openings a year (50%), growth to 2035 (30%) and this month's
+  postings (20%).
+- **Scarcity**: how hard employers find it to hire, from openings per worker (50%) and
+  postings relative to the occupation's size (50%).
+- **Compensation**: the BLS median wage.
+- **Accessibility**: the career-recommendation fit scaled so the best is 1. It keeps 0.75
+  per level of schooling the job typically needs beyond the resume's, 0.9 per year of
+  experience short of what most postings ask (up to 10 years), and 0.7 when most postings
+  require a license the resume doesn't show. With no resume, it is schooling alone, assuming
+  a bachelor's degree.
+
+The score is a weighted geometric mean, `exp(Σ wᵢ·ln max(xᵢ, 0.02) / Σ wᵢ)`, so one strength
+can't hide a near-zero: a well-paid job no one is hiring for, or a booming one out of reach,
+scores low. Constraints drop jobs below a minimum accessibility (0.35 by default) or a
+minimum salary. Each remaining job is checked for Pareto efficiency: it is marked
+**No trade-off** when no other job beats it on all four criteria at once, so it is an
+efficient choice for any weights. By default the list keeps at most 3 jobs from one
+2-digit SOC group, so it shows a mix of fields. The dashboard's Resume check has the
+optimizer under the career recommendations, with weight sliders and presets (balanced,
+easiest to get, best paid, most in demand, hardest to fill); its JavaScript gives the same
+ranking as the Python.
+
 **Lightcast Open Skills** (optional) adds about 33,000 named skills: specialized skills,
 common skills and certifications. Access is free for non-commercial use, but you need a
 client id and secret from https://lightcast.io/open-skills/access. With them set as

@@ -1433,3 +1433,40 @@ def test_career_recommendations_follow_skills_activities_and_schooling(tmp_path)
     fit = recs[0]["fit"]
     assert sp.recommend(profile, tax, rows, education_level=1)[0]["fit"] == pytest.approx(fit * 0.75 ** 2, abs=0.002)
     assert sp.recommend({}, tax, rows) == []
+
+
+def test_opportunity_optimizer_scores_constraints_and_pareto():
+    from labor_jobs import opportunity as op
+    assert op.percentiles([10, None, 30, 20, 20]) == [0.0, 0.5, 1.0, 0.5, 0.5]
+    occs = [
+        {"soc_code": "15-1252", "title": "Software developers", "openings": 140000, "growth": 15, "postings": 3000,
+         "emp": 1700000, "demand_index": 4.0, "wage": 133000},
+        {"soc_code": "29-1141", "title": "Registered nurses", "openings": 190000, "growth": 5, "postings": 2000,
+         "emp": 3300000, "demand_index": 1.5, "wage": 93000},
+        {"soc_code": "41-2011", "title": "Cashiers", "openings": 600000, "growth": -10, "postings": 400,
+         "emp": 3300000, "demand_index": 0.2, "wage": 30000},
+        {"soc_code": "11-1011", "title": "Chief executives", "openings": 19000, "growth": 3, "postings": 100,
+         "emp": 290000, "demand_index": 0.8, "wage": 214000}]
+    access = {"15-1252": 0.9, "29-1141": 0.2, "41-2011": 1.0, "11-1011": 0.5}
+    ranked = op.optimize(occs, access)
+    # Nurses are out of reach (0.2 < 0.35); the rest are ranked by the weighted geometric mean.
+    assert [r["title"] for r in ranked] == ["Software developers", "Chief executives", "Cashiers"]
+    dev = ranked[0]
+    expected = (dev["demand"] * dev["scarcity"] * dev["compensation"] * dev["accessibility"]) ** 0.25
+    assert dev["score"] == pytest.approx(expected, abs=1e-3)
+    # Nothing beats developers on all four; cashiers are on the front too (most reachable, most openings).
+    assert dev["pareto"] and ranked[2]["pareto"]
+    # Weights move the ranking; a salary floor removes cashiers.
+    assert op.optimize(occs, access, {"accessibility": 100})[0]["title"] == "Cashiers"
+    assert "Cashiers" not in [r["title"] for r in op.optimize(occs, access, min_salary=50000)]
+    # At most three per occupation group.
+    many = [{**occs[0], "soc_code": f"15-12{i:02d}"} for i in range(6)]
+    assert len(op.optimize(many, {r["soc_code"]: 1 for r in many})) == 3
+
+
+def test_opportunity_accessibility_steps():
+    from labor_jobs import opportunity as op
+    occ = {"edu": 5, "exp_years": 5, "exp_pct": 80, "license_pct": 90, "credentials_required": "Registered Nurse (RN) 90%"}
+    # No resume: two levels of schooling short of a doctorate from a bachelor's, then 5 years short, then no license.
+    assert op.accessibility(occ, years=0) == pytest.approx(0.75 ** 2 * 0.9 ** 5 * 0.7)
+    assert op.accessibility(occ, skill_fit=0.8, years=5, credentials=["Registered Nurse (RN)"]) == pytest.approx(0.8)

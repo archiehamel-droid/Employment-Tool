@@ -293,8 +293,8 @@ The dashboard's Outlook tab views the outlook either way:
   the median wage it pays, and the expected six-month change in openings for its JOLTS
   industry, which links to that industry's chart (`occupation_industries.json`).
 
-Clicking an occupation in the Occupations tab (the table, the specialized roles or the
-Overview's most-posted chart) opens its outlook. The job view also lists the specific job
+Clicking an occupation in the Occupations tab (the table or the specialized roles) opens
+its outlook. The job view also lists the specific job
 titles employers posted most for that occupation this month (`occupation_titles.json`, up
 to 10 per occupation, posted at least twice). Titles are grouped when they differ only in
 pay, ID numbers or schedule words; specialties and seniority stay separate. Each shows its postings and median posted salary, with the
@@ -481,7 +481,7 @@ Each kind of result counts by how well it predicts job fit:
   reasoning-ability levels). It never changes the ranking: one number says little about
   which field suits someone, and screening on it raises fairness concerns.
 
-The dashboard's Resume check tab has the same inputs. It also has an 18-question interest
+The dashboard's Profile tab has the same inputs. It also has an 18-question interest
 quiz for people who haven't taken a test, which is a rough sketch, not a validated test.
 
 #### Thinking strengths and work values
@@ -554,8 +554,12 @@ python -m labor_jobs.skill_profile --resume resume.pdf --lightcast output/dashbo
   resume doesn't show.
 
 The dashboard runs the same code in the browser (resume.js) on its own Skills tab, from
-`skill_taxonomy.json`. The Skills tab and the Resume check share one resume: typing in
-either box changes both. That file holds the taxonomy and the reading
+`skill_taxonomy.json`. The resume is entered on the Profile tab (the Skills tab's box
+mirrors it), and every tab reads that one resume. The Resume check opens with a skills
+summary that gathers everything in one list: the skills, knowledge, soft skills,
+technologies, credentials and work activities the resume shows, the skills its jobs and
+degree imply, the background (jobs, degree, major, years), and the Profile tab's interests,
+strengths, values and personality. A button copies the summary as text. `skill_taxonomy.json` holds the taxonomy and the reading
 rules (patterns and thresholds), so the Python and browser versions give identical scores.
 
 **Lightcast Open Skills** (optional) adds about 33,000 named skills: specialized skills,
@@ -607,15 +611,15 @@ LinkedIn postings have full descriptions.
 
 ## Dashboard
 
-The Job Market Monitor dashboard shows a run's results in tabs: Overview, Occupations,
-Outlook and Resume check. To build its data files from a run's output folder:
+The Job Market Monitor dashboard shows a run's results in tabs: Outlook (with skills in
+demand), Profile (resume, tests and quizzes), Skills, Resume check and Occupations. To build its data files from a run's output folder:
 
 ```
 python -m labor_jobs.dashboard --results output/combined-2026-10 --out output/dashboard
 ```
 
 This writes JSON files (one array of rows each) to `output/dashboard`. The summary
-tables feed the first four tabs. The Resume check tab gets these files:
+tables feed the Outlook and Occupations tabs. The Resume check tab gets these files:
 
 - postings split into one file per occupation group (`postings_11.json` to
   `postings_55.json`), so the page only downloads the groups that fit a resume
@@ -652,7 +656,7 @@ simply be started again (`--force` redoes everything). Without the Adzuna keys, 
 steps are skipped and the rest still runs. What each step did goes to
 `output/refresh-<month>.json`. A full run makes roughly 800 to 1,000 Adzuna calls and takes
 a few hours, most of it fetching USAJOBS announcement text (`--no-text` skips that). The
-Overview's month comes from the data (the `month` row of `summary.json`), so it moves with
+page header's month comes from the data (the `month` row of `summary.json`), so it moves with
 each refresh.
 
 After the uploads, `python -m labor_jobs.publish` prepares the dashboard's dataset updates.
@@ -695,7 +699,7 @@ dropping repeats of the same posting, before its own Adzuna steps. It then remov
 day files.
 
 Under Adzuna's terms, published results credit "The Adzuna API" with a link to Adzuna (the
-Overview's first line does). Each Adzuna ad listed in the Resume check carries an "Adzuna"
+page header's first line does). Each Adzuna ad listed in the Resume check carries an "Adzuna"
 label, at least 116 x 23 pixels, linked to Adzuna. The postings files record each posting's
 source (`v`) for this; the page also recognizes Adzuna's links.
 

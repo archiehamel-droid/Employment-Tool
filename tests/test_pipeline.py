@@ -1387,3 +1387,30 @@ def test_lightcast_needs_keys(monkeypatch):
     monkeypatch.delenv("LIGHTCAST_CLIENT_ID", raising=False)
     with pytest.raises(SystemExit):
         lightcast.main([])
+
+
+def test_skill_demand_weights_openings_and_growth(tmp_path):
+    from labor_jobs import skill_demand
+    occs = _skill_onet(tmp_path)
+    (tmp_path / "Technology Skills.txt").write_text(
+        "O*NET-SOC Code\tExample\tCommodity Code\tCommodity Title\tHot Technology\tIn Demand\n"
+        + "".join(f"{c}\tMicrosoft Excel\t1\tSpreadsheet software\tY\tY\n" for c in occs)
+        + f"{occs[0]}\tSAP software\t2\tERP software\tY\tY\n")
+    outlook = [{"soc_code": "00-0000", "title": "All", "openings": 999, "emp_start": 1, "emp_end": 1},
+               {"soc_code": occs[0][:7], "title": "Logistics managers", "openings": 100, "emp_start": 1000, "emp_end": 1200},
+               {"soc_code": occs[1][:7], "title": "Shipping clerks", "openings": 300, "emp_start": 5000, "emp_end": 4900},
+               {"soc_code": occs[2][:7], "title": "Cashiers", "openings": 600, "emp_start": 9000, "emp_end": 9000}]
+    rows = skill_demand.build(outlook, "x", tmp_path, "ua", onet_dir=tmp_path)
+    by = {(r["kind"], r["name"]): r for r in rows}
+    # Rated 4.5 only in logistics managers: 100 of 1,000 openings, growing 20%.
+    money = by[("skill", "Management of Financial Resources")]
+    assert (money["openings"], money["share"], money["growth"]) == (100, 10.0, 20.0)
+    # Important (3.5+) for clerks and cashiers: 900 openings, growth (14,000 -> 13,900).
+    service = by[("knowledge", "Customer and Personal Service")]
+    assert (service["openings"], service["occupations"], service["growth"]) == (900, 2, -0.7)
+    assert service["examples"] == "Cashiers; Shipping clerks"
+    # Technologies in demand in fewer than three occupations are left out unless posted.
+    assert ("technology", "SAP software") not in by and by[("technology", "Microsoft Excel")]["hot"]
+    posted = pd.DataFrame({"technologies": ["SAP software;Microsoft Excel", "SAP software", None, "Python"]})
+    tech = {r["name"]: r for r in skill_demand.technology_demand(outlook, "x", tmp_path, "ua", posted, onet_dir=tmp_path)}
+    assert tech["SAP software"]["posting_share"] == 50.0 and tech["Microsoft Excel"]["posting_share"] == 25.0

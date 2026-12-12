@@ -250,6 +250,28 @@ The program adds three forward-looking pieces:
    Industries in JOLTS don't line up one-to-one with occupations, so the openings forecast
    is reported by industry and state, not by occupation.
 
+### Skills in demand
+
+`labor_jobs/skill_demand.py` ranks O*NET's skills, knowledge areas and technologies by demand.
+The dashboard's Outlook tab, which is now the first tab, graphs the results:
+
+- **Most jobs**: the job openings a year (BLS projections, 2025-35) in occupations where O*NET
+  rates a skill important (3.5 or more of 5), as a share of all openings.
+- **Fastest growing**: the projected growth of those occupations together, against 3.5% for
+  all jobs. Only skills in at least 1% of openings are ranked (0.5% for technologies).
+- **Technologies** use O*NET's two flags, both from job postings. "Hot" means employers name
+  it often across all jobs. "In demand" means they name it often for a given occupation.
+  Openings are counted in the occupations where a technology is in demand. After a monthly
+  run, each technology also gets the share of that month's postings that name it.
+
+Lightcast's free Open Skills API lists skills but has no demand counts (those come from its
+paid data). O*NET's hot and in-demand flags are drawn from job-postings data.
+
+```bash
+python -m labor_jobs.skill_demand --outlook output/dashboard/occupation_outlook.json \
+    --postings results/postings_with_soc.csv
+```
+
 ### Outlook by industry or job
 
 Industry shares use each job's national OEWS employment as the denominator. Educational

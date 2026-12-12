@@ -608,6 +608,12 @@ and the groups appear in order of their best-ranked occupation. Within a group, 
 are ordered by the occupation's optimizer score plus its accessibility, how well the
 posting's title matches the resume, the share of its skills the resume has, and its
 rating; pay adds to that in proportion to the pay weight.
+Each of these cards is titled "Job recommendations", with its occupation group beneath.
+
+On the dashboard, "What the page found" also takes skills the reader adds by hand (comma
+separated). They are kept in that browser only and read as a Skills section appended to
+the resume, so they count wherever the resume's skills do; the skills summary lists all of
+them, including any that match no known skill.
 
 **Lightcast Open Skills** (optional) adds about 33,000 named skills: specialized skills,
 common skills and certifications. Access is free for non-commercial use, but you need a

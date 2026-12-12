@@ -23,7 +23,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import (bls, h1b, industries, jolts, leading, majors, occupation_text, personality, posting_requirements, projections,
-               skills)
+               skill_profile, skills)
 from .matching import build_matcher
 from .soc_mapping import load_onet_titles, load_title_overrides
 
@@ -253,6 +253,7 @@ def resume_tables(results, out, detailed, cache, user_agent, onet_version, h1b_y
         for r in traits.to_dict("records") if r["onet_code"] in codes])
     model = occupation_text.TextModel(occupation_text.occupation_documents(onet_version, cache, user_agent))
     _save(out, "occupation_text", model.export_rows(set(occ["onet_code"])))
+    _save(out, "skill_taxonomy", skill_profile.export_rows(skill_profile.build_taxonomy(onet_version, cache, user_agent)))
 
     oews_national = bls.read_oews(bls.oews_file(cache, 2024, "nat", user_agent))
     employer = h1b.reference_titles(h1b.read_h1b(h1b.h1b_files(cache, h1b_year, user_agent)))

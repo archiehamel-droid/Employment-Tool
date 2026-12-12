@@ -499,6 +499,56 @@ The same answers feed the Resume check, which names strengths used and weaker ar
 relied on in each occupation's reasons. Answers stay in the browser, and are remembered
 there between visits.
 
+### Skills profile
+
+`labor_jobs/skill_profile.py` turns a resume into a skills profile in O*NET's terms, with
+the resume lines behind each skill:
+
+```bash
+python -m labor_jobs.skill_profile --resume resume.pdf
+python -m labor_jobs.skill_profile --resume resume.pdf --lightcast output/dashboard/lightcast_skills.json
+```
+
+- **Sections.** Lines are tagged by the heading above them (Experience, Education,
+  Accomplishments, Projects, Skills, Certifications, Leadership, Summary). Lines with a
+  measured result (a percentage, a dollar amount, a count) and accomplishment lines count
+  1.5 times; a skills list counts 0.6, because naming a skill is weaker than showing it.
+- **Work activities.** Each line, and each clause of it, is compared with O*NET's 2,087
+  detailed work activities, each described by its title and the tasks linked to it
+  (TF-IDF). A match needs two words of the activity's title, or one distinctive one and a
+  close match overall. A clause, being short, always needs two. An activity also counts
+  toward the skills rated well above average in the occupations that do it.
+- **Responsibilities.** Action phrases map to O*NET's 35 skills and to soft skills, for
+  example:
+  - "Led a team" maps to management of personnel resources and leadership.
+  - "Trained new hires" or "precepted" maps to instructing.
+  - "Prepared the budget" maps to management of financial resources.
+- **Education and knowledge.** Course, degree and work words map to O*NET's 33 knowledge
+  areas.
+- **Likely skills.** Skills rated 3.5 of 5 or higher in the jobs you've held are listed as
+  "likely", kept apart from what the resume shows. So is knowledge rated that high in at
+  least half the occupations your major leads to.
+- **Gaps.** Skills and knowledge rated 4 or more in your best-fit occupations that the
+  resume doesn't show.
+
+The dashboard runs the same code in the browser (resume.js, "Your skills profile" in the
+Resume check) from `skill_taxonomy.json`. That file holds the taxonomy and the reading
+rules (patterns and thresholds), so the Python and browser versions give identical scores.
+
+**Lightcast Open Skills** (optional) adds about 33,000 named skills: specialized skills,
+common skills and certifications. Access is free for non-commercial use, but you need a
+client id and secret from https://lightcast.io/open-skills/access. With them set as
+environment variables, run:
+
+```bash
+LIGHTCAST_CLIENT_ID=... LIGHTCAST_CLIENT_SECRET=... python -m labor_jobs.lightcast
+```
+
+This writes `output/dashboard/lightcast_skills.json`. Add it to the dashboard as the
+`lightcast_skills` dataset and the page matches its skills too. Wherever Lightcast skills
+appear, the page credits Lightcast Open Skills and links to the Lightcast Open Terms, as the
+terms require. The API allows 5 requests a second, and one request fetches the whole list.
+
 ### Checking a resume against specific postings
 
 With `--resume`, each posting in the best-fitting occupations is checked against the

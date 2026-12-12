@@ -1288,3 +1288,102 @@ def test_contact_email_only_goes_to_bls():
     assert agent_for("https://download.bls.gov/pub/x", ua) == ua
     assert agent_for("https://www.onetcenter.org/dl_files/x.txt", ua) == "labor-jobs/1.0"
     assert agent_for("https://notbls.gov.example.com/x", ua) == "labor-jobs/1.0"
+
+
+def _skill_onet(tmp_path):
+    """A tiny O*NET: three occupations, four skills or knowledge areas, eight work activities."""
+    def write(name, header, rows):
+        (tmp_path / name).write_text("\n".join("\t".join(r) for r in [header] + rows) + "\n")
+    occs = ["11-3071.00", "43-5011.00", "41-2011.00"]
+    write("Content Model Reference.txt", ["Element ID", "Element Name", "Description"], [
+        ["2.B.4.e", "Management of Financial Resources", "Deciding how money will be spent."],
+        ["2.B.4.h", "Negotiation", "Bringing others together to reconcile differences."],
+        ["2.C.1.e", "Transportation", "Moving people or goods."],
+        ["2.C.1.f", "Customer and Personal Service", "Providing customer services."]])
+    skill_rows = []
+    for code, values in zip(occs, [(4.5, 4.4), (2.0, 2.1), (2.2, 2.0)]):
+        skill_rows += [[code, "2.B.4.e", "Management of Financial Resources", "IM", str(values[0])],
+                       [code, "2.B.4.h", "Negotiation", "IM", str(values[1])]]
+    head = ["O*NET-SOC Code", "Element ID", "Element Name", "Scale ID", "Data Value"]
+    write("Skills.txt", head, skill_rows)
+    write("Knowledge.txt", head, [[c, "2.C.1.e", "Transportation", "IM", v] for c, v in zip(occs, ["4.6", "3.0", "1.5"])]
+          + [[c, "2.C.1.f", "Customer and Personal Service", "IM", v] for c, v in zip(occs, ["3.0", "3.5", "4.8"])])
+    dwas = [("D1", "Negotiate freight contracts with carriers", "Negotiate rates and freight contracts with trucking carriers."),
+            ("D2", "Prepare operational budgets", "Prepare department budgets and cost forecasts."),
+            ("D3", "Operate cash registers", "Operate cash registers to ring up purchases."),
+            ("D4", "Resolve customer complaints", "Answer customer complaints about returns."),
+            ("D5", "Stock store shelves", "Stock shelves with merchandise."),
+            ("D6", "Load trucks with freight", "Load freight onto trucks."),
+            ("D7", "Clean work areas", "Sweep floors and clean counters."),
+            ("D8", "Inspect vehicles for damage", "Inspect delivery vehicles for damage.")]
+    write("DWA Reference.txt", ["Element ID", "IWA ID", "DWA ID", "DWA Title"], [["x", "y", d, t] for d, t, _ in dwas])
+    write("Task Statements.txt", ["O*NET-SOC Code", "Task ID", "Task"], [[occs[0], str(i), task] for i, (_, _, task) in enumerate(dwas)])
+    links = [[occs[i % 3], str(n), d] for n, (d, _, _) in enumerate(dwas) for i in range(3)]
+    write("Tasks to DWAs.txt", ["O*NET-SOC Code", "Task ID", "DWA ID"], links)
+    return occs
+
+
+def test_skill_profile_reads_sections_evidence_and_activities(tmp_path):
+    from labor_jobs import skill_profile as sp
+    occs = _skill_onet(tmp_path)
+    tax = sp.build_taxonomy("x", tmp_path, "ua", onet_dir=tmp_path)
+    resume = ("EXPERIENCE\nLogistics Manager, Acme, 2020 - Present\n"
+              "- Negotiated freight contracts with three carriers, saving $240,000 a year\n"
+              "- Led a team of 4 and trained new hires\n"
+              "EDUCATION\nBachelor of Science in Supply Chain Management, 2019\n"
+              "SKILLS\nExcel, negotiation")
+    sections = dict((line, s) for s, line in sp.split_sections(resume))
+    assert sections["Led a team of 4 and trained new hires"] == "experience"
+    assert sections["Excel, negotiation"] == "skills"
+    profile = sp.extract(resume, tax, role_codes=[occs[0]], technologies=["Excel"])
+    # A work activity, from the line's words, with the line as evidence and extra weight for its result.
+    act = profile["activity:D1"]
+    assert act["level"] == "shown" and "Negotiated freight" in act["evidence"][0][1]
+    assert act["evidence"][0][2] == sp.WEIGHTS["accomplishment"]
+    # Responsibilities named by action phrases.
+    assert profile["skill:Management of Personnel Resources"]["evidence"][0][0] == "experience"
+    assert "skill:Instructing" in profile and "soft:Leadership" in profile
+    # Knowledge from the education line, and what the role held implies.
+    assert profile["knowledge:Transportation"]["level"] == "shown"
+    assert profile["skill:Management of Financial Resources"]["level"] == "likely"
+    assert profile["technology:Excel"]["score"] == 1.0
+    # A gap: important in the target occupation, not shown.
+    gaps = sp.gaps(profile, tax, [occs[2]])
+    assert [g[0] for g in gaps] == ["Customer and Personal Service"]
+    # In a clause, one word in common isn't enough.
+    assert sp.match_activities("Cleaned up the data", tax, solo=False) == []
+    assert [d["id"] for d, _ in sp.match_activities("Cleaned up the data", tax)] == ["D7"]
+
+
+def test_skill_taxonomy_rows_round_trip(tmp_path):
+    from labor_jobs import skill_profile as sp
+    _skill_onet(tmp_path)
+    rows = sp.export_rows(sp.build_taxonomy("x", tmp_path, "ua", onet_dir=tmp_path))
+    kinds = {r["k"] for r in rows}
+    assert kinds == {"e", "d", "o", "f", "g", "p", "n", "h", "c"}
+    conf = next(r for r in rows if r["k"] == "c")
+    assert conf["min_match"] == sp.MIN_MATCH and conf["clause"] == sp.CLAUSE.pattern
+    names = {r["i"]: r["n"] for r in rows if r["k"] == "e"}
+    occ = next(r for r in rows if r["k"] == "o" and r["o"] == "11-3071.00")
+    assert names[int(occ["v"].split()[0].split(":")[0])] == "Transportation"
+    # The patterns are plain enough for the browser's RegExp (no Python-only syntax).
+    assert not any("(?P<" in r.get("p", "") for r in rows)
+
+
+def test_lightcast_keys_and_matches():
+    from labor_jobs import lightcast, skill_profile as sp
+    rows = lightcast.export_rows([
+        {"name": "Advanced Cardiovascular Life Support (ACLS)", "type": "certification"},
+        {"name": "Python (Programming Language)", "type": "specialized"},
+        {"name": "Writing", "type": "common"}])
+    assert [r["k"] for r in rows] == ["advanced cardiovascular life support", "acls", "python"]
+    found = sp.lightcast_matches("Certified in ACLS; built tools in Python.", {r["k"]: r for r in rows})
+    assert found == [("Advanced Cardiovascular Life Support (ACLS)", "certification"),
+                     ("Python (Programming Language)", "specialized")]
+
+
+def test_lightcast_needs_keys(monkeypatch):
+    from labor_jobs import lightcast
+    monkeypatch.delenv("LIGHTCAST_CLIENT_ID", raising=False)
+    with pytest.raises(SystemExit):
+        lightcast.main([])

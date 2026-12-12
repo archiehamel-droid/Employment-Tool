@@ -213,6 +213,7 @@ def build_taxonomy(version, cache_dir, user_agent, onet_dir=None):
             z = ((imp.loc[occs].mean() - mean_imp) / sd_imp).dropna().sort_values(ascending=False)
             tied = [[e, round(float(v), 2)] for e, v in z.items() if v >= 0.75 and e.startswith("skill:")][:3]
         dwas.append({"id": r["DWA ID"], "title": r["DWA Title"].rstrip("."), "key": sorted(title_words[r["DWA ID"]]),
+                     "occupations": list(occ_by_dwa.get(r["DWA ID"], [])),
                      "terms": {t: round(w / norm, 4) for t, w in top}, "tied": tied})
     # Only words some activity is described by can match; the rest are left out of the line's weight too.
     vocab = {t for d in dwas for t in d["terms"]} | {t for d in dwas for t in d["key"]}
@@ -380,6 +381,82 @@ def gaps(profile, taxonomy, target_codes, top=10):
     return sorted(rows, key=lambda r: (-r[3], -r[2]))[:top]
 
 
+# ---- Career recommendations from the skills profile ----
+
+REC_WEIGHTS = {"skills": 0.55, "activities": 0.25, "technologies": 0.2}
+EDUCATION_STEP = 0.75    # fit kept per level of schooling the job typically needs beyond the person's
+BELOW_IMPORTANT = 2.5    # importance assumed where O*NET's export left an element out (rated under 3)
+
+
+def _person_vector(profile):
+    """Skill and knowledge strengths, 0 to 1: shown in use counts up to 1, likely ones 0.4."""
+    vec = {}
+    for p in profile.values():
+        if p["kind"] in ("skill", "knowledge"):
+            vec[p["id"]] = min(1.0, p["score"] / 2.5) if p["level"] == "shown" else 0.4
+    return vec
+
+
+def recommend(profile, taxonomy, occupations, top=10, education_level=None):
+    """Occupations whose skills match the profile best. occupations: rows with onet_code,
+    title and techs (';'-separated). Each result has fit (0-1), its three parts, the skills
+    behind it and the important skills not yet shown.
+
+    * skills: cosine between the person's skills and the occupation's importance ratings,
+      each centered on the average occupation, so a match counts where the job needs a skill
+      more than most jobs do. Scaled so the best occupation scores 1.
+    * activities: the share of the person's work activities the occupation does.
+    * technologies: the share of the person's technologies (up to 5) the occupation's postings name.
+
+    With education_level (0 high school to 5 doctoral), fit is multiplied by 0.75 for each level
+    of schooling the occupation typically needs (its edu) beyond it."""
+    person = _person_vector(profile)
+    if not person:
+        return []
+    imp = {code: dict(top_) for code, top_ in taxonomy["occupations"].items()}
+    elements = {e["id"] for e in taxonomy["elements"]}
+    mean = {e: sum(o.get(e, BELOW_IMPORTANT) for o in imp.values()) / len(imp) for e in elements}
+    acts = {p["id"].split(":", 1)[1] for p in profile.values() if p["kind"] == "activity" and p["level"] == "shown"}
+    does = defaultdict(set)
+    for d in taxonomy["dwas"]:
+        if d["id"] in acts:
+            for code in d.get("occupations", []):
+                does[code].add(d["title"])
+    techs = {p["name"].lower() for p in profile.values() if p["kind"] == "technology"}
+    pnorm = math.sqrt(sum(v * v for v in person.values()))
+    rows = []
+    for occ in occupations:
+        code = occ["onet_code"]
+        if code not in imp:
+            continue
+        centered = {e: imp[code].get(e, BELOW_IMPORTANT) - mean[e] for e in elements}
+        cnorm = math.sqrt(sum(v * v for v in centered.values())) or 1
+        parts = sorted(((person[e] * centered[e], e) for e in person), reverse=True)
+        skills = sum(v for v, _ in parts) / (pnorm * cnorm)
+        occ_techs = {t.strip().lower() for t in str(occ.get("techs") or "").split(";") if t.strip()}
+        rows.append({"onet_code": code, "title": occ["title"], "skills_raw": skills,
+                     "activities": len(does[code]) / len(acts) if acts else 0.0,
+                     "technologies": min(1.0, len(techs & occ_techs) / min(5, len(techs))) if techs else 0.0,
+                     "because": list(dict.fromkeys(e.split(":", 1)[1] for v, e in parts if v > 0))[:3],
+                     "gap": max(0, round(float(occ["edu"])) - education_level)
+                     if education_level is not None and occ.get("edu") is not None else 0,
+                     "did": sorted(does[code])[:3], "tools": sorted(techs & occ_techs)[:4],
+                     "to_build": [e.split(":", 1)[1] for e, v in sorted(imp[code].items(), key=lambda kv: -kv[1])
+                                  if v >= 4.0 and e not in person][:3]})
+    best = max((r["skills_raw"] for r in rows), default=0) or 1
+    w = dict(REC_WEIGHTS)
+    if not acts:
+        w["activities"] = 0
+    if not techs:
+        w["technologies"] = 0
+    total = sum(w.values())
+    for r in rows:
+        r["skills"] = max(0.0, r.pop("skills_raw") / best)
+        r["fit"] = round((w["skills"] * r["skills"] + w["activities"] * r["activities"]
+                          + w["technologies"] * r["technologies"]) / total * EDUCATION_STEP ** r["gap"], 3)
+    return sorted(rows, key=lambda r: -r["fit"])[:top]
+
+
 def export_rows(taxonomy):
     """The taxonomy and the reading rules as dataset rows for the dashboard, which runs extract()
     in the browser (resume.js), so a resume never leaves it. Row kinds: e skill or knowledge area,
@@ -389,7 +466,8 @@ def export_rows(taxonomy):
     rows = [{"k": "e", "i": i, "n": e["name"], "t": e["kind"], "a": e["about"]} for i, e in enumerate(taxonomy["elements"])]
     rows += [{"k": "d", "i": d["id"], "n": d["title"], "w": " ".join(d["key"]),
               "v": " ".join(f"{t}:{w}" for t, w in d["terms"].items()),
-              "x": " ".join(f"{index[e]}:{z}" for e, z in d["tied"] if e in index)} for d in taxonomy["dwas"]]
+              "x": " ".join(f"{index[e]}:{z}" for e, z in d["tied"] if e in index),
+              "o": " ".join(d.get("occupations", []))} for d in taxonomy["dwas"]]
     rows += [{"k": "o", "o": code, "v": " ".join(f"{index[e]}:{v}" for e, v in top if e in index)}
              for code, top in taxonomy["occupations"].items()]
     rows.append({"k": "f", "v": " ".join(f"{t}:{w}" for t, w in sorted(taxonomy["idf"].items()))})
@@ -422,6 +500,9 @@ def main(argv=None):
         if args.lightcast:
             lightcast = {r["k"]: r for r in json.loads(Path(args.lightcast).read_text())}
         profile = extract(read_document(args.resume), taxonomy, lightcast=lightcast)
+        occupations = [{"onet_code": c, "title": c, "techs": ""} for c in taxonomy["occupations"]]
+        for r in recommend(profile, taxonomy, occupations, top=5):
+            print(f"  fit {r['fit']:.2f}  {r['onet_code']}  because {', '.join(r['because'])}")
         for kind in ("skill", "knowledge", "soft", "activity", "lightcast"):
             rows = sorted((v for v in profile.values() if v["kind"] == kind), key=lambda v: -v["score"])
             print(f"\n{kind.title()}:")

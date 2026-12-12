@@ -1414,3 +1414,22 @@ def test_skill_demand_weights_openings_and_growth(tmp_path):
     posted = pd.DataFrame({"technologies": ["SAP software;Microsoft Excel", "SAP software", None, "Python"]})
     tech = {r["name"]: r for r in skill_demand.technology_demand(outlook, "x", tmp_path, "ua", posted, onet_dir=tmp_path)}
     assert tech["SAP software"]["posting_share"] == 50.0 and tech["Microsoft Excel"]["posting_share"] == 25.0
+
+
+def test_career_recommendations_follow_skills_activities_and_schooling(tmp_path):
+    from labor_jobs import skill_profile as sp
+    occs = _skill_onet(tmp_path)
+    tax = sp.build_taxonomy("x", tmp_path, "ua", onet_dir=tmp_path)
+    profile = sp.extract("EXPERIENCE\nPrepared the department budget and forecasts\n"
+                         "Negotiated freight contracts with trucking carriers", tax, technologies=["SAP"])
+    rows = [{"onet_code": occs[0], "title": "Logistics managers", "techs": "SAP;Excel", "edu": 3},
+            {"onet_code": occs[1], "title": "Shipping clerks", "techs": "Excel", "edu": 0},
+            {"onet_code": occs[2], "title": "Cashiers", "techs": "", "edu": 0}]
+    recs = sp.recommend(profile, tax, rows)
+    assert recs[0]["title"] == "Logistics managers" and recs[0]["skills"] == 1.0
+    assert "Management of Financial Resources" in recs[0]["because"] and recs[0]["tools"] == ["sap"]
+    assert recs[0]["activities"] > 0 and recs[0]["did"]
+    # Each level of schooling beyond the person's keeps 0.75 of the fit.
+    fit = recs[0]["fit"]
+    assert sp.recommend(profile, tax, rows, education_level=1)[0]["fit"] == pytest.approx(fit * 0.75 ** 2, abs=0.002)
+    assert sp.recommend({}, tax, rows) == []

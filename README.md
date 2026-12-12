@@ -562,6 +562,21 @@ degree imply, the background (jobs, degree, major, years), and the Profile tab's
 strengths, values and personality. A button copies the summary as text. `skill_taxonomy.json` holds the taxonomy and the reading
 rules (patterns and thresholds), so the Python and browser versions give identical scores.
 
+**Career recommendations.** `recommend()` ranks occupations by how well the skills profile
+fits them. Fit runs from 0 to 1 and has three parts:
+
+- **Skills (55%).** The cosine between the person's skills and knowledge and the occupation's
+  O*NET importance ratings. Both are centered on the average occupation, so a match counts
+  where the job needs a skill more than most jobs do. A skill shown in use counts up to 1; a
+  likely one counts 0.4.
+- **Work done (25%).** The share of the person's matched work activities the occupation does.
+- **Tools (20%).** The share of the person's technologies, up to 5, that its postings name.
+
+Each level of schooling the occupation typically needs beyond the resume's keeps 0.75 of the
+fit. The Resume check shows the top ten under the skills summary, with the skills, work and
+tools behind each, the skills to build, pay and growth. It runs on skills alone; interests
+and pay count in "Occupations that fit".
+
 **Lightcast Open Skills** (optional) adds about 33,000 named skills: specialized skills,
 common skills and certifications. Access is free for non-commercial use, but you need a
 client id and secret from https://lightcast.io/open-skills/access. With them set as

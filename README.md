@@ -531,8 +531,9 @@ python -m labor_jobs.skill_profile --resume resume.pdf --lightcast output/dashbo
 - **Gaps.** Skills and knowledge rated 4 or more in your best-fit occupations that the
   resume doesn't show.
 
-The dashboard runs the same code in the browser (resume.js, "Your skills profile" in the
-Resume check) from `skill_taxonomy.json`. That file holds the taxonomy and the reading
+The dashboard runs the same code in the browser (resume.js) on its own Skills tab, from
+`skill_taxonomy.json`. The Skills tab and the Resume check share one resume: typing in
+either box changes both. That file holds the taxonomy and the reading
 rules (patterns and thresholds), so the Python and browser versions give identical scores.
 
 **Lightcast Open Skills** (optional) adds about 33,000 named skills: specialized skills,

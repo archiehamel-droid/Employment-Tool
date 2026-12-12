@@ -517,7 +517,7 @@ into a general career profile:
   strengths (abilities and work styles), and the best of both
 - "worth weighing": satisfying jobs that lean on areas you rated weaker
 
-The same answers feed the Resume check, which names strengths used and weaker areas
+The same answers feed the Career recommendations tab, which names strengths used and weaker areas
 relied on in each occupation's reasons. Answers stay in the browser, and are remembered
 there between visits.
 
@@ -555,7 +555,7 @@ python -m labor_jobs.skill_profile --resume resume.pdf --lightcast output/dashbo
 
 The dashboard runs the same code in the browser (resume.js) on its own Skills tab, from
 `skill_taxonomy.json`. The resume is entered on the Profile tab (the Skills tab's box
-mirrors it), and every tab reads that one resume. The Resume check opens with a skills
+mirrors it), and every tab reads that one resume. The Career recommendations tab opens with a skills
 summary that gathers everything in one list: the skills, knowledge, soft skills,
 technologies, credentials and work activities the resume shows, the skills its jobs and
 degree imply, the background (jobs, degree, major, years), and the Profile tab's interests,
@@ -573,7 +573,7 @@ fits them. Fit runs from 0 to 1 and has three parts:
 - **Tools (20%).** The share of the person's technologies, up to 5, that its postings name.
 
 Each level of schooling the occupation typically needs beyond the resume's keeps 0.75 of the
-fit. The Resume check shows the top ten under the skills summary, with the skills, work and
+fit. The Career recommendations tab shows the top ten under the skills summary, with the skills, work and
 tools behind each, the skills to build, pay and growth. It runs on skills alone; demand,
 hiring difficulty and pay count in the Opportunities optimizer.
 
@@ -597,12 +597,12 @@ scores low. Constraints drop jobs below a minimum accessibility (0.35 by default
 minimum salary. Each remaining job is checked for Pareto efficiency: it is marked
 **No trade-off** when no other job beats it on all four criteria at once, so it is an
 efficient choice for any weights. By default the list keeps at most 3 jobs from one
-2-digit SOC group, so it shows a mix of fields. The dashboard's Resume check has the
+2-digit SOC group, so it shows a mix of fields. The dashboard's Career recommendations tab has the
 optimizer under the career recommendations, with weight sliders and presets (balanced,
 easiest to get, best paid, most in demand, hardest to fill); its JavaScript gives the same
 ranking as the Python.
 
-The optimizer also chooses which postings the Resume check lists. Each occupation group
+The optimizer also chooses which postings the Career recommendations tab lists. Each occupation group
 (such as Computer and mathematical) shows postings in the ranked occupations it holds,
 and the groups appear in order of their best-ranked occupation. Within a group, postings
 are ordered by the occupation's optimizer score plus its accessibility, how well the
@@ -665,14 +665,14 @@ LinkedIn postings have full descriptions.
 ## Dashboard
 
 The Job Market Monitor dashboard shows a run's results in tabs: Outlook (with skills in
-demand), Profile (resume, tests and quizzes), Skills, Resume check and Occupations. To build its data files from a run's output folder:
+demand), Profile (resume, tests and quizzes), Skills, Career recommendations and Occupations. To build its data files from a run's output folder:
 
 ```
 python -m labor_jobs.dashboard --results output/combined-2026-10 --out output/dashboard
 ```
 
 This writes JSON files (one array of rows each) to `output/dashboard`. The summary
-tables feed the Outlook and Occupations tabs. The Resume check tab gets these files:
+tables feed the Outlook and Occupations tabs. The Career recommendations tab gets these files:
 
 - postings split into one file per occupation group (`postings_11.json` to
   `postings_55.json`), so the page only downloads the groups that fit a resume
@@ -718,7 +718,7 @@ points each dataset at its new file and moves the month named in its description
 2026" to "November 2026"). A scheduled task runs the refresh and the publish early each
 month.
 
-The Resume check tab runs the same matching as `--resume`, ported to JavaScript, all
+The Career recommendations tab runs the same matching as `--resume`, ported to JavaScript, all
 inside the reader's browser. A resume pasted or opened there (Word `.docx` or plain text)
 is never uploaded or saved. PDFs can't be read in the page; paste their text instead.
 
@@ -752,7 +752,7 @@ dropping repeats of the same posting, before its own Adzuna steps. It then remov
 day files.
 
 Under Adzuna's terms, published results credit "The Adzuna API" with a link to Adzuna (the
-page header's first line does). Each Adzuna ad listed in the Resume check carries an "Adzuna"
+page header's first line does). Each Adzuna ad listed in the Career recommendations tab carries an "Adzuna"
 label, at least 116 x 23 pixels, linked to Adzuna. The postings files record each posting's
 source (`v`) for this; the page also recognizes Adzuna's links.
 

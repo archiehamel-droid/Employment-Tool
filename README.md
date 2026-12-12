@@ -416,8 +416,8 @@ ranking by pay favors well-paid jobs they could do; with no resume or tests, the
 is by pay or outlook alone. `--ignore-requirements` stops lowering occupations whose jobs
 mostly need more education, experience or a license than the resume shows. The salary
 weight also counts toward the order of postings, and `--sort-postings salary` lists the
-highest advertised pay first. The dashboard's Resume check tab has the same settings as
-sliders and presets, kept in the reader's browser.
+highest advertised pay first. On the dashboard, the Opportunities optimizer (below) picks
+the occupations instead.
 
 ### What employers ask for
 
@@ -574,8 +574,8 @@ fits them. Fit runs from 0 to 1 and has three parts:
 
 Each level of schooling the occupation typically needs beyond the resume's keeps 0.75 of the
 fit. The Resume check shows the top ten under the skills summary, with the skills, work and
-tools behind each, the skills to build, pay and growth. It runs on skills alone; interests
-and pay count in "Occupations that fit".
+tools behind each, the skills to build, pay and growth. It runs on skills alone; demand,
+hiring difficulty and pay count in the Opportunities optimizer.
 
 **Opportunities optimizer.** `labor_jobs/opportunity.py` ranks occupations as opportunities
 by four criteria, each from 0 to 1 and each a percentile across all occupations:
@@ -601,6 +601,13 @@ efficient choice for any weights. By default the list keeps at most 3 jobs from 
 optimizer under the career recommendations, with weight sliders and presets (balanced,
 easiest to get, best paid, most in demand, hardest to fill); its JavaScript gives the same
 ranking as the Python.
+
+The optimizer also chooses which postings the Resume check lists. Each occupation group
+(such as Computer and mathematical) shows postings in the ranked occupations it holds,
+and the groups appear in order of their best-ranked occupation. Within a group, postings
+are ordered by the occupation's optimizer score plus its accessibility, how well the
+posting's title matches the resume, the share of its skills the resume has, and its
+rating; pay adds to that in proportion to the pay weight.
 
 **Lightcast Open Skills** (optional) adds about 33,000 named skills: specialized skills,
 common skills and certifications. Access is free for non-commercial use, but you need a

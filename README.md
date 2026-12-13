@@ -599,8 +599,23 @@ minimum salary. Each remaining job is checked for Pareto efficiency: it is marke
 efficient choice for any weights. By default the list keeps at most 3 jobs from one
 2-digit SOC group, so it shows a mix of fields. The dashboard's Career recommendations tab has the
 optimizer under the career recommendations, with weight sliders and presets (balanced,
-easiest to get, best paid, most in demand, hardest to fill); its JavaScript gives the same
-ranking as the Python.
+easiest to get, best paid, most in demand, hardest to fill).
+
+**Real jobs.** `optimize_postings()` ranks individual postings the same way, and it is what
+the dashboard's optimizer lists. It takes the postings in the 40 best-scoring occupations
+that pass the constraints, checks each against the resume, and scores it on:
+
+- **Demand** and **scarcity**: its occupation's.
+- **Compensation**: the posting's advertised salary, or the occupation's median wage when
+  it states none, as a percentile among those postings.
+- **Accessibility**: its occupation's, times 1 for a strong match with the posting's stated
+  requirements, 0.8 for a partial match and 0.5 for a stretch, times 0.8 + 0.2 x the share
+  of the posting's listed skills the person has (0.9 when it lists none).
+
+The same constraints (plus the chosen state), geometric-mean score and Pareto front follow.
+Duplicate postings (same title and employer) count once, and the list of 20 keeps at most
+3 postings per occupation and 2 per employer. The JavaScript gives the same ranking as the
+Python.
 
 The optimizer also chooses which postings the Career recommendations tab lists. Each occupation group
 (such as Computer and mathematical) shows postings in the ranked occupations it holds,

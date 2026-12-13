@@ -1470,3 +1470,39 @@ def test_opportunity_accessibility_steps():
     # No resume: two levels of schooling short of a doctorate from a bachelor's, then 5 years short, then no license.
     assert op.accessibility(occ, years=0) == pytest.approx(0.75 ** 2 * 0.9 ** 5 * 0.7)
     assert op.accessibility(occ, skill_fit=0.8, years=5, credentials=["Registered Nurse (RN)"]) == pytest.approx(0.8)
+
+
+def test_opportunity_postings_rank_real_jobs():
+    from labor_jobs import opportunity as op
+    occs = [
+        {"soc_code": "15-2051", "title": "Data scientists", "openings": 20000, "growth": 30, "postings": 500,
+         "emp": 200000, "demand_index": 2.0, "wage": 110000},
+        {"soc_code": "13-1111", "title": "Management analysts", "openings": 90000, "growth": 10, "postings": 300,
+         "emp": 1000000, "demand_index": 1.0, "wage": 100000},
+        {"soc_code": "29-1141", "title": "Registered nurses", "openings": 190000, "growth": 5, "postings": 900,
+         "emp": 3300000, "demand_index": 0.8, "wage": 90000},
+    ]
+    access = {"15-2051": 0.9, "13-1111": 0.8, "29-1141": 0.1}
+    posts = [
+        {"soc_code": "15-2051.00", "title": "Data Scientist", "company": "A", "salary": 150000, "rating": "Strong match", "coverage": 1.0},
+        {"soc_code": "15-2051.00", "title": "Data Scientist", "company": "A", "salary": 150000, "rating": "Strong match", "coverage": 1.0},
+        {"soc_code": "15-2051.00", "title": "Staff Data Scientist", "company": "A", "salary": 200000, "rating": "Stretch", "coverage": 0.5},
+        {"soc_code": "15-2051.00", "title": "Analyst II", "company": "A", "salary": 120000, "rating": "Strong match", "coverage": None},
+        {"soc_code": "13-1111.00", "title": "Consultant", "company": "B", "salary": None, "rating": "Partial match", "coverage": 0.0},
+        {"soc_code": "29-1141.00", "title": "RN", "company": "C", "salary": 95000, "rating": "Strong match", "coverage": 1.0},
+    ]
+    ranked = op.optimize_postings(posts, occs, access, min_access=0.35)
+    idx = [r["index"] for r in ranked]
+    assert 1 not in idx                     # duplicate title and employer counted once
+    assert 5 not in idx                     # nurse occupation is out of reach
+    assert sorted(idx) == [0, 2, 4]         # Analyst II is cut: two postings per employer
+    stretch = next(r for r in ranked if r["index"] == 2)
+    assert abs(stretch["accessibility"] - 0.9 * 0.5 * 0.9) < 1e-4
+    assert ranked[0]["index"] == 0          # strong match beats the better-paid stretch
+    assert len(op.optimize_postings(posts, occs, access, min_access=0.35, diverse=False)) == 4
+    consultant = next(r for r in ranked if r["index"] == 4)
+    assert consultant["pay"] == 100000      # no salary: occupation median
+    assert abs(consultant["accessibility"] - 0.8 * 0.8 * 0.8) < 1e-4
+    assert op.posting_access(1.0, "Stretch", None) == 0.5 * 0.9
+    assert all(0 <= r[k] <= 1 for r in ranked for k in op.CRITERIA)
+    assert any(r["pareto"] for r in ranked)

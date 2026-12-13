@@ -25,6 +25,20 @@ The optimizer:
    on all four criteria at once. These are the efficient choices, whatever the weights.
 4. Diversity. At most three occupations from one SOC major group in the list, so it shows
    different paths rather than ten kinds of manager.
+
+optimize_postings() does the same for real job postings. It takes the postings in the 40
+best-scoring occupations that pass the constraints, and scores each posting:
+
+* demand and scarcity: its occupation's.
+* compensation: the posting's advertised salary (the occupation's median wage when it
+  states none), as a percentile among those postings.
+* accessibility: its occupation's, times 1 for a strong match with the posting's stated
+  requirements, 0.8 for a partial match and 0.5 for a stretch, times 0.8 + 0.2 x the share
+  of the posting's listed skills the person has (0.9 when it lists none).
+
+Then the same constraints, geometric-mean score and Pareto front. Duplicates (same title
+and employer) count once, and the list keeps at most three postings per occupation and two
+per employer.
 """
 
 import math
@@ -39,6 +53,10 @@ EDUCATION_STEP = 0.75
 EXPERIENCE_STEP = 0.9
 LICENSE_FACTOR = 0.7
 ASSUMED_EDUCATION = 3    # a bachelor's degree, when there is no resume
+OCCUPATION_POOL = 40     # occupations whose postings optimize_postings considers
+RATING_FACTOR = {"Strong match": 1.0, "Partial match": 0.8, "Stretch": 0.5}
+PER_OCCUPATION = 3
+PER_EMPLOYER = 2
 
 
 def percentiles(values):
@@ -98,6 +116,23 @@ def criteria(occupations, access):
     return out
 
 
+def _front(pool):
+    """Mark each row's "pareto" flag: no other row beats it on every criterion. Sorting by
+    the criteria in order means only earlier rows can dominate a row."""
+    order = sorted(pool, key=lambda r: tuple(-r[k] for k in CRITERIA))
+    front = []
+    for r in order:
+        r["pareto"] = not any(all(f[k] >= r[k] for k in CRITERIA) and any(f[k] > r[k] for k in CRITERIA)
+                              for f in front)
+        if r["pareto"]:
+            front.append(r)
+    return front
+
+
+def _score(c, weights, total):
+    return math.exp(sum(weights[k] / total * math.log(max(FLOOR, c[k])) for k in CRITERIA))
+
+
 def optimize(occupations, access, weights=None, min_access=MIN_ACCESS, min_salary=None, top=15, diverse=True):
     """The ranked list: [{soc_code, title, score, pareto, demand, scarcity, compensation,
     accessibility}], best first, under the constraints above."""
@@ -111,24 +146,71 @@ def optimize(occupations, access, weights=None, min_access=MIN_ACCESS, min_salar
         wage = _num(r.get("wage"))
         if c["accessibility"] < min_access or (min_salary and wage is not None and wage < min_salary):
             continue
-        score = math.exp(sum(weights[k] / total * math.log(max(FLOOR, c[k])) for k in CRITERIA))
-        pool.append({"soc_code": r["soc_code"], "title": r.get("title"), "score": round(score, 4),
-                     **{k: round(c[k], 4) for k in CRITERIA}})
-    # Pareto front among the feasible occupations: sorting by demand first means only
-    # earlier rows can dominate a row.
-    order = sorted(pool, key=lambda r: tuple(-r[k] for k in CRITERIA))
-    front = []
-    for r in order:
-        r["pareto"] = not any(all(f[k] >= r[k] for k in CRITERIA) and any(f[k] > r[k] for k in CRITERIA)
-                              for f in front)
-        if r["pareto"]:
-            front.append(r)
+        pool.append({"soc_code": r["soc_code"], "title": r.get("title"), "score": round(_score(c, weights, total), 4),
+                     "wage": wage, **{k: round(c[k], 4) for k in CRITERIA}})
+    _front(pool)
     ranked, groups = [], Counter()
     for r in sorted(pool, key=lambda r: -r["score"]):
         g = r["soc_code"][:2]
         if diverse and groups[g] >= PER_GROUP:
             continue
         groups[g] += 1
+        ranked.append(r)
+        if len(ranked) == top:
+            break
+    return ranked
+
+
+def posting_access(occupation_access, rating, coverage):
+    """A posting's accessibility: its occupation's, lowered by how it rates against the
+    posting's stated requirements and by the share of its skills the person lacks."""
+    share = 0.5 if coverage is None else coverage
+    return max(0.0, min(1.0, occupation_access * RATING_FACTOR.get(rating, 0.8) * (0.8 + 0.2 * share)))
+
+
+def optimize_postings(postings, occupations, access, weights=None, min_access=MIN_ACCESS, min_salary=None,
+                      top=20, diverse=True):
+    """Real postings ranked like occupations. postings: rows with soc_code, title, company,
+    salary (or None), rating (Strong match, Partial match or Stretch) and coverage (share of
+    the posting's listed skills the person has, or None). Returns
+    [{index, soc_code, title, company, pay, score, pareto, demand, scarcity, compensation,
+    accessibility}], best first; index points into postings."""
+    weights = {k: max(0.0, float((weights or DEFAULT_WEIGHTS).get(k, 0))) for k in CRITERIA}
+    total = sum(weights.values()) or 1.0
+    occ = {r["soc_code"]: r for r in optimize(occupations, access, weights, min_access, min_salary,
+                                              top=OCCUPATION_POOL, diverse=False)}
+    seen, rows = set(), []
+    for i, p in enumerate(postings):
+        o = occ.get(str(p.get("soc_code") or "")[:7])
+        if o is None:
+            continue
+        key = (str(p.get("title") or "").strip().lower(), str(p.get("company") or "").strip().lower())
+        if key in seen:
+            continue
+        seen.add(key)
+        salary = _num(p.get("salary"))
+        pay = salary if salary and salary > 0 else o["wage"]
+        rows.append({"index": i, "soc_code": o["soc_code"], "title": p.get("title"), "company": p.get("company"),
+                     "pay": pay, "demand": o["demand"], "scarcity": o["scarcity"],
+                     "accessibility": posting_access(o["accessibility"], p.get("rating"), p.get("coverage"))})
+    pct = percentiles([r["pay"] for r in rows])
+    pool = []
+    for r, c in zip(rows, pct):
+        r["compensation"] = c
+        if r["accessibility"] < min_access or (min_salary and r["pay"] is not None and r["pay"] < min_salary):
+            continue
+        r["score"] = round(_score(r, weights, total), 4)
+        for k in CRITERIA:
+            r[k] = round(r[k], 4)
+        pool.append(r)
+    _front(pool)
+    ranked, per_occ, per_employer = [], Counter(), Counter()
+    for r in sorted(pool, key=lambda r: (-r["score"], r["index"])):
+        employer = str(r["company"] or "").strip().lower()
+        if diverse and (per_occ[r["soc_code"]] >= PER_OCCUPATION or (employer and per_employer[employer] >= PER_EMPLOYER)):
+            continue
+        per_occ[r["soc_code"]] += 1
+        per_employer[employer] += 1
         ranked.append(r)
         if len(ranked) == top:
             break
